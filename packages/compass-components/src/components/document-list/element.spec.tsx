@@ -441,4 +441,56 @@ describe('HadronElement', function () {
       expect(screen.getByTestId('hadron-document-add-sibling')).to.exist;
     });
   });
+
+  describe('Object field schema preview tooltip', function () {
+    it('shows the key and type of each top-level nested field on hover', async function () {
+      const doc = new HadronDocument({
+        address: { street: 'Main St', city: 'NYC', zip: 10001 },
+      });
+      const element = doc.elements.at(0) as Element;
+
+      render(
+        <HadronElement
+          value={element}
+          editable={false}
+          editingEnabled={false}
+          lineNumberSize={1}
+          onAddElement={() => {}}
+        />
+      );
+
+      userEvent.hover(screen.getByText('Object (3)'));
+
+      expect(await screen.findByText('street')).to.be.visible;
+      expect(screen.getByText('city')).to.be.visible;
+      expect(screen.getByText('zip')).to.be.visible;
+      expect(screen.getAllByText('String')).to.have.lengthOf(2);
+      expect(screen.getByText('Int32')).to.be.visible;
+    });
+
+    it('truncates the preview at 20 fields and shows a "N more fields" message', async function () {
+      const manyFields = Object.fromEntries(
+        Array.from({ length: 25 }, (_, i) => [`field${i}`, i] as const)
+      );
+      const doc = new HadronDocument({ nested: manyFields });
+      const element = doc.elements.at(0) as Element;
+
+      render(
+        <HadronElement
+          value={element}
+          editable={false}
+          editingEnabled={false}
+          lineNumberSize={1}
+          onAddElement={() => {}}
+        />
+      );
+
+      userEvent.hover(screen.getByText('Object (25)'));
+
+      expect(await screen.findByText('field0')).to.be.visible;
+      expect(screen.getByText('field19')).to.be.visible;
+      expect(screen.queryByText('field20')).to.not.exist;
+      expect(screen.getByText('5 more fields')).to.be.visible;
+    });
+  });
 });

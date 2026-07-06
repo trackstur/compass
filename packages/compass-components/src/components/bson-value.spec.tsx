@@ -17,7 +17,12 @@ import {
 } from 'bson';
 import BSONValue from './bson-value';
 import { expect } from 'chai';
-import { render, cleanup, screen } from '@mongodb-js/testing-library-compass';
+import {
+  render,
+  cleanup,
+  screen,
+  userEvent,
+} from '@mongodb-js/testing-library-compass';
 import { LegacyUUIDDisplayContext } from './document-list/legacy-uuid-format-context';
 
 describe('BSONValue', function () {
@@ -171,6 +176,27 @@ describe('BSONValue', function () {
         expected
       );
     });
+  });
+
+  it('should show a schema preview tooltip on hover for a non-empty Object value', async function () {
+    render(
+      <BSONValue type="Object" value={{ street: 'Main St', zip: 10001 }} />
+    );
+
+    userEvent.hover(screen.getByText('Object (2)'));
+
+    expect(await screen.findByText('street')).to.be.visible;
+    expect(screen.getByText('String')).to.be.visible;
+    expect(screen.getByText('zip')).to.be.visible;
+    expect(screen.getByText('Int32')).to.be.visible;
+  });
+
+  it('should not show a schema preview tooltip for an empty Object value', function () {
+    render(<BSONValue type="Object" value={{}} />);
+
+    userEvent.hover(screen.getByText('Object (empty)'));
+
+    expect(screen.queryByRole('tooltip')).to.not.exist;
   });
 
   it('should render an info link for encrypted values', async function () {

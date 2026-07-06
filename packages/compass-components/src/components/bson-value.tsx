@@ -1,21 +1,28 @@
 import React, { useMemo } from 'react';
 import type { TypeCastMap } from 'hadron-type-checker';
-import {
+import TypeChecker, {
   uuidHexToString,
   reverseJavaUUIDBytes,
   reverseCSharpUUIDBytes,
 } from 'hadron-type-checker';
+import type { Element as HadronElementType } from 'hadron-document';
 import { Binary } from 'bson';
 import type { DBRef } from 'bson';
 import { stringify } from 'mongodb-query-parser';
 import { variantColors } from '@leafygreen-ui/code';
 
-import { Icon, Link } from './leafygreen';
+import { Icon, Link, Tooltip } from './leafygreen';
+import { palette } from '@leafygreen-ui/palette';
 import { spacing } from '@leafygreen-ui/tokens';
 import { css, cx } from '@leafygreen-ui/emotion';
 import type { Theme } from '../hooks/use-theme';
 import { Themes, useDarkMode } from '../hooks/use-theme';
 import { useLegacyUUIDDisplayContext } from './document-list/legacy-uuid-format-context';
+
+// The document list view shows a schema preview tooltip for Object fields;
+// beyond this many top-level keys we collapse the rest into a "N more
+// fields" line to keep the tooltip from growing unbounded.
+const MAX_SCHEMA_PREVIEW_FIELDS = 20;
 
 type ValueProps =
   | {
@@ -531,20 +538,119 @@ const ArrayValue: React.FunctionComponent<PropsByValueType<'Array'>> = ({
   );
 };
 
-const ObjectValue: React.FunctionComponent<PropsByValueType<'Object'>> = ({
-  value,
-}) => {
+type SchemaPreviewField = { key: string; type: string };
+
+function isHadronElement(value: unknown): value is HadronElementType {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'currentKey' in value &&
+    'currentType' in value
+  );
+}
+
+// The document list view passes the child elements of an already-parsed
+// hadron-document Object element (rather than a plain JS object) so that we
+// don't have to re-derive types from raw values. Other callers may still
+// pass a plain object, so we support both shapes here.
+function getSchemaPreviewFields(value: unknown): SchemaPreviewField[] {
+  if (Array.isArray(value)) {
+    return value.filter(isHadronElement).map((element) => ({
+      key: String(element.currentKey),
+      type: element.currentType,
+    }));
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).map(
+      ([key, fieldValue]) => ({
+        key,
+        type: TypeChecker.type(fieldValue),
+      })
+    );
+  }
+  return [];
+}
+
+const schemaPreviewContainer = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: spacing[100],
+});
+
+const schemaPreviewRow = css({
+  display: 'flex',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: spacing[400],
+});
+
+const schemaPreviewFieldName = css({
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+});
+
+const schemaPreviewFieldType = css({
+  whiteSpace: 'nowrap',
+  color: palette.gray.light1,
+});
+
+const schemaPreviewMoreFields = css({
+  fontStyle: 'italic',
+  color: palette.gray.light1,
+});
+
+const ObjectSchemaPreview: React.FunctionComponent<{
+  fields: SchemaPreviewField[];
+  moreCount: number;
+}> = ({ fields, moreCount }) => {
+  return (
+    <div className={schemaPreviewContainer}>
+      {fields.map(({ key, type }) => (
+        <div key={key} className={schemaPreviewRow}>
+          <span className={schemaPreviewFieldName}>{key}</span>
+          <span className={schemaPreviewFieldType}>{type}</span>
+        </div>
+      ))}
+      {moreCount > 0 && (
+        <span className={schemaPreviewMoreFields}>
+          {moreCount} more field{moreCount === 1 ? '' : 's'}
+        </span>
+      )}
+    </div>
+  );
+};
+
+const ObjectValue: React.FunctionComponent<{
+  value: Record<string, unknown> | HadronElementType[];
+}> = ({ value }) => {
+  const fields = useMemo(() => getSchemaPreviewFields(value), [value]);
+
   const lengthString = useMemo(() => {
-    const length = Array.isArray(value)
-      ? value.length
-      : Object.keys(value ?? {}).length;
-    return `(${length > 0 ? length : 'empty'})`;
-  }, [value]);
+    return `(${fields.length > 0 ? fields.length : 'empty'})`;
+  }, [fields.length]);
+
+  if (fields.length === 0) {
+    return (
+      <BSONValueContainer title={`Object ${lengthString}`}>
+        Object {lengthString}
+      </BSONValueContainer>
+    );
+  }
+
+  const visibleFields = fields.slice(0, MAX_SCHEMA_PREVIEW_FIELDS);
+  const moreCount = fields.length - visibleFields.length;
 
   return (
-    <BSONValueContainer title={`Object ${lengthString}`}>
-      Object {lengthString}
-    </BSONValueContainer>
+    <Tooltip
+      justify="start"
+      trigger={<BSONValueContainer>Object {lengthString}</BSONValueContainer>}
+    >
+      <ObjectSchemaPreview
+        fields={visibleFields}
+        moreCount={moreCount}
+      ></ObjectSchemaPreview>
+    </Tooltip>
   );
 };
 
