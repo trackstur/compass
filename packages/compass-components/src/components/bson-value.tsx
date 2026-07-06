@@ -35,6 +35,23 @@ function truncate(str: string, length = 70): string {
   return length < str.length ? `${truncated}…` : str;
 }
 
+// Field names (unlike values) are most identifiable by their start and end
+// (e.g. common prefixes/suffixes like `user_` or `_at`), so we truncate the
+// middle instead of the end once they exceed this length. Kept short enough
+// that the result always fits next to the type label inside the schema
+// preview tooltip, which has a fixed max-width (see schemaPreviewFieldName).
+function truncateMiddle(str: string, length = 20): string {
+  if (str.length <= length) {
+    return str;
+  }
+  const charsToKeep = length - 1; // reserve one character for the ellipsis
+  const prefixLength = Math.ceil(charsToKeep / 2);
+  const suffixLength = Math.floor(charsToKeep / 2);
+  return `${str.slice(0, prefixLength)}…${str.slice(
+    str.length - suffixLength
+  )}`;
+}
+
 type ValueTypes = ValueProps['type'];
 
 type PropsByValueType<V extends ValueTypes> = Omit<
@@ -586,8 +603,10 @@ const schemaPreviewRow = css({
 
 const schemaPreviewFieldName = css({
   whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
+  // truncateMiddle() already produces a fixed-length string, so this element
+  // must never be flex-shrunk (which combined with overflow: hidden would
+  // silently re-clip the computed "…" and suffix from the right).
+  flexShrink: 0,
 });
 
 const schemaPreviewFieldType = css({
@@ -608,7 +627,9 @@ const ObjectSchemaPreview: React.FunctionComponent<{
     <div className={schemaPreviewContainer}>
       {fields.map(({ key, type }) => (
         <div key={key} className={schemaPreviewRow}>
-          <span className={schemaPreviewFieldName}>{key}</span>
+          <span className={schemaPreviewFieldName} title={key}>
+            {truncateMiddle(key)}
+          </span>
           <span className={schemaPreviewFieldType}>{type}</span>
         </div>
       ))}

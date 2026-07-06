@@ -199,6 +199,21 @@ describe('BSONValue', function () {
     expect(screen.queryByRole('tooltip')).to.not.exist;
   });
 
+  it('should truncate long field names in the middle in the schema preview tooltip', async function () {
+    const longKey = 'user_notification_settings_last_frequency';
+    render(<BSONValue type="Object" value={{ [longKey]: true }} />);
+
+    userEvent.hover(screen.getByText('Object (1)'));
+
+    const fieldNameEl = await screen.findByTitle(longKey);
+    expect(fieldNameEl.textContent).to.include('…');
+    expect(fieldNameEl.textContent).to.not.eq(longKey);
+    expect(longKey.startsWith(fieldNameEl.textContent?.split('…')[0] ?? '')).to
+      .be.true;
+    expect(longKey.endsWith(fieldNameEl.textContent?.split('…')[1] ?? '')).to.be
+      .true;
+  });
+
   it('should render an info link for encrypted values', async function () {
     render(
       <BSONValue
