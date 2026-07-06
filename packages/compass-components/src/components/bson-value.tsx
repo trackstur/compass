@@ -531,6 +531,23 @@ const ArrayValue: React.FunctionComponent<PropsByValueType<'Array'>> = ({
   );
 };
 
+const ObjectValue: React.FunctionComponent<PropsByValueType<'Object'>> = ({
+  value,
+}) => {
+  const lengthString = useMemo(() => {
+    const length = Array.isArray(value)
+      ? value.length
+      : Object.keys(value ?? {}).length;
+    return `(${length > 0 ? length : 'empty'})`;
+  }, [value]);
+
+  return (
+    <BSONValueContainer title={`Object ${lengthString}`}>
+      Object {lengthString}
+    </BSONValueContainer>
+  );
+};
+
 const BSONValue: React.FunctionComponent<ValueProps> = (props) => {
   switch (props.type) {
     case 'ObjectId':
@@ -575,7 +592,7 @@ const BSONValue: React.FunctionComponent<ValueProps> = (props) => {
     case 'Array':
       return <ArrayValue value={props.value}></ArrayValue>;
     case 'Object':
-      return <UnknownValue type={props.type} value={props.type}></UnknownValue>;
+      return <ObjectValue value={props.value}></ObjectValue>;
     default:
       return (
         <UnknownValue type={props.type} value={props.value}></UnknownValue>
