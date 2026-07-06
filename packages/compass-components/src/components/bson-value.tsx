@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type { TypeCastMap } from 'hadron-type-checker';
+import type { TypeCastMap, TypeCastTypes } from 'hadron-type-checker';
 import TypeChecker, {
   uuidHexToString,
   reverseJavaUUIDBytes,
@@ -23,6 +23,9 @@ import { useLegacyUUIDDisplayContext } from './document-list/legacy-uuid-format-
 // beyond this many top-level keys we collapse the rest into a "N more
 // fields" line to keep the tooltip from growing unbounded.
 const MAX_SCHEMA_PREVIEW_FIELDS = 20;
+
+// Same idea, but for the value preview tooltip shown for Array fields.
+const MAX_ARRAY_PREVIEW_ITEMS = 20;
 
 type ValueProps =
   | {
@@ -548,10 +551,26 @@ const ArrayValue: React.FunctionComponent<PropsByValueType<'Array'>> = ({
     return `(${value.length > 0 ? value.length : 'empty'})`;
   }, [value.length]);
 
+  const items = useMemo(() => getArrayPreviewItems(value), [value]);
+
+  if (items.length === 0) {
+    return (
+      <BSONValueContainer title={`Array ${lengthString}`}>
+        Array {lengthString}
+      </BSONValueContainer>
+    );
+  }
+
+  const visibleItems = items.slice(0, MAX_ARRAY_PREVIEW_ITEMS);
+  const moreCount = items.length - visibleItems.length;
+
   return (
-    <BSONValueContainer title={`Array ${lengthString}`}>
-      Array {lengthString}
-    </BSONValueContainer>
+    <Tooltip
+      justify="start"
+      trigger={<BSONValueContainer>Array {lengthString}</BSONValueContainer>}
+    >
+      <ArrayPreview items={visibleItems} moreCount={moreCount}></ArrayPreview>
+    </Tooltip>
   );
 };
 
@@ -565,6 +584,100 @@ function isHadronElement(value: unknown): value is HadronElementType {
     'currentType' in value
   );
 }
+
+function getContainerPreviewLabel(
+  type: 'Array' | 'Object',
+  item: unknown
+): string {
+  const count = isHadronElement(item)
+    ? item.elements?.size ?? 0
+    : Array.isArray(item)
+    ? item.length
+    : item && typeof item === 'object'
+    ? Object.keys(item).length
+    : 0;
+  return `${type} (${count > 0 ? count : 'empty'})`;
+}
+
+type ArrayPreviewItem = { key: string; index: number } & (
+  | { kind: 'container'; label: string }
+  | { kind: 'value'; type: TypeCastTypes; value: unknown }
+);
+
+// Nested Array/Object items are collapsed to their count (e.g. "Object (3)")
+// rather than expanded further, matching how top-level Array/Object fields
+// collapse in the document list until explicitly hovered/expanded.
+function getArrayPreviewItems(value: unknown[]): ArrayPreviewItem[] {
+  return value.map((item, index) => {
+    const type = isHadronElement(item)
+      ? item.currentType
+      : TypeChecker.type(item);
+    const key = isHadronElement(item) ? item.uuid : String(index);
+
+    if (type === 'Array' || type === 'Object') {
+      return {
+        key,
+        index,
+        kind: 'container',
+        label: getContainerPreviewLabel(type, item),
+      };
+    }
+
+    return {
+      key,
+      index,
+      kind: 'value',
+      type,
+      value: isHadronElement(item) ? item.currentValue : item,
+    };
+  });
+}
+
+const arrayPreviewRow = css({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: spacing[200],
+  paddingTop: spacing[100],
+  paddingBottom: spacing[100],
+  '&:not(:first-child)': {
+    borderTop: `0.8px solid ${palette.gray.dark1}`,
+  },
+});
+
+const arrayPreviewIndex = css({
+  color: palette.gray.light1,
+  flexShrink: 0,
+});
+
+const ArrayPreview: React.FunctionComponent<{
+  items: ArrayPreviewItem[];
+  moreCount: number;
+}> = ({ items, moreCount }) => {
+  return (
+    <div className={schemaPreviewContainer}>
+      {items.map((item) => (
+        <div key={item.key} className={arrayPreviewRow}>
+          <span className={arrayPreviewIndex}>{item.index}</span>
+          {item.kind === 'container' ? (
+            <BSONValueContainer title={item.label}>
+              {item.label}
+            </BSONValueContainer>
+          ) : (
+            <BSONValue
+              type={item.type as any}
+              value={item.value as any}
+            ></BSONValue>
+          )}
+        </div>
+      ))}
+      {moreCount > 0 && (
+        <span className={schemaPreviewMoreFields}>
+          {moreCount} more item{moreCount === 1 ? '' : 's'}
+        </span>
+      )}
+    </div>
+  );
+};
 
 // The document list view passes the child elements of an already-parsed
 // hadron-document Object element (rather than a plain JS object) so that we

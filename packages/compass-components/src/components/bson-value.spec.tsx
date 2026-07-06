@@ -214,6 +214,55 @@ describe('BSONValue', function () {
       .true;
   });
 
+  it('should show a value preview tooltip on hover for a non-empty Array value', async function () {
+    render(
+      <BSONValue type="Array" value={[42, 'hello', { a: 1 }, [1, 2, 3]]} />
+    );
+
+    userEvent.hover(screen.getByText('Array (4)'));
+
+    expect(await screen.findByText('42')).to.be.visible;
+    expect(screen.getByText('"hello"')).to.be.visible;
+    expect(screen.getByText('Object (1)')).to.be.visible;
+    expect(screen.getByText('Array (3)')).to.be.visible;
+
+    expect(screen.getByText('0')).to.be.visible;
+    expect(screen.getByText('3')).to.be.visible;
+  });
+
+  it('should not show a value preview tooltip for an empty Array value', function () {
+    render(<BSONValue type="Array" value={[]} />);
+
+    userEvent.hover(screen.getByText('Array (empty)'));
+
+    expect(screen.queryByRole('tooltip')).to.not.exist;
+  });
+
+  it('should truncate long string values in the array preview tooltip', async function () {
+    const longString = 'a'.repeat(100);
+    render(<BSONValue type="Array" value={[longString]} />);
+
+    userEvent.hover(screen.getByText('Array (1)'));
+
+    const valueEl = await screen.findByTitle(longString);
+    expect(valueEl.textContent).to.include('…');
+    expect(valueEl.textContent?.length).to.be.lessThan(longString.length);
+  });
+
+  it('should truncate the array preview at 20 items and show a "N more items" message', async function () {
+    const manyItems = Array.from({ length: 25 }, (_, i) => (i + 1) * 100);
+    render(<BSONValue type="Array" value={manyItems} />);
+
+    userEvent.hover(screen.getByText('Array (25)'));
+
+    expect(await screen.findByText('2000')).to.be.visible;
+    expect(screen.queryByText('2100')).to.not.exist;
+    expect(screen.getByText('5 more items')).to.be.visible;
+
+    expect(screen.getByText('19')).to.be.visible;
+    expect(screen.queryByText('20')).to.not.exist;
+  });
+
   it('should render an info link for encrypted values', async function () {
     render(
       <BSONValue

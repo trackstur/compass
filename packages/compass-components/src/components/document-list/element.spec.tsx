@@ -493,4 +493,59 @@ describe('HadronElement', function () {
       expect(screen.getByText('5 more fields')).to.be.visible;
     });
   });
+
+  describe('Array value preview tooltip', function () {
+    it('shows the value of each top-level item on hover, collapsing nested arrays/objects to their count', async function () {
+      const doc = new HadronDocument({
+        tags: ['red', 42, { nested: true }, [1, 2]],
+      });
+      const element = doc.elements.at(0) as Element;
+
+      render(
+        <HadronElement
+          value={element}
+          editable={false}
+          editingEnabled={false}
+          lineNumberSize={1}
+          onAddElement={() => {}}
+        />
+      );
+
+      userEvent.hover(screen.getByText('Array (4)'));
+
+      expect(await screen.findByText('"red"')).to.be.visible;
+      expect(screen.getByText('42')).to.be.visible;
+      expect(screen.getByText('Object (1)')).to.be.visible;
+      expect(screen.getByText('Array (2)')).to.be.visible;
+
+      expect(screen.getByText('0')).to.be.visible;
+      expect(screen.getByText('3')).to.be.visible;
+    });
+
+    it('truncates the array preview at 20 items and shows a "N more items" message', async function () {
+      const doc = new HadronDocument({
+        manyItems: Array.from({ length: 25 }, (_, i) => (i + 1) * 100),
+      });
+      const element = doc.elements.at(0) as Element;
+
+      render(
+        <HadronElement
+          value={element}
+          editable={false}
+          editingEnabled={false}
+          lineNumberSize={1}
+          onAddElement={() => {}}
+        />
+      );
+
+      userEvent.hover(screen.getByText('Array (25)'));
+
+      expect(await screen.findByText('2000')).to.be.visible;
+      expect(screen.queryByText('2100')).to.not.exist;
+      expect(screen.getByText('5 more items')).to.be.visible;
+
+      expect(screen.getByText('19')).to.be.visible;
+      expect(screen.queryByText('20')).to.not.exist;
+    });
+  });
 });
